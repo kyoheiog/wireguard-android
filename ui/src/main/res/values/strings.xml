@@ -302,4 +302,5 @@
     </plurals>
     <string name="tunnel_group_back">Back</string>
     <string name="tunnel_group_details_for">Show details for %1$s</string>
+    <string name="tunnel_group_export_short">Export</string>
 </resources>
