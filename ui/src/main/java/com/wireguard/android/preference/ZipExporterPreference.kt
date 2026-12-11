@@ -15,17 +15,12 @@ import com.wireguard.android.util.AdminKnobs
 import com.wireguard.android.util.BiometricAuthenticator
 import com.wireguard.android.util.DownloadsFileSaver
 import com.wireguard.android.util.ErrorMessages
+import com.wireguard.android.util.TunnelZipExporter
 import com.wireguard.android.util.activity
 import com.wireguard.android.util.lifecycleScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.nio.charset.StandardCharsets
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /**
  * Preference implementing a button that asynchronously exports config zips.
@@ -36,12 +31,10 @@ class ZipExporterPreference(context: Context, attrs: AttributeSet?) : Preference
 
     private fun exportZip() {
         lifecycleScope.launch {
-            val tunnels = Application.getTunnelManager().getTunnels().map { it.name to it }
+            val tunnels = Application.getTunnelManager().getStandaloneTunnels().toList()
             try {
                 exportedFilePath = withContext(Dispatchers.IO) {
-                    val configs = tunnels.map { (name, tunnel) ->
-                        async(SupervisorJob()) { name to tunnel.getConfigAsync() }
-                    }.awaitAll()
+                    val configs = TunnelZipExporter.configurations(tunnels)
                     if (configs.isEmpty()) {
                         throw IllegalArgumentException(context.getString(R.string.no_tunnels_error))
                     }
@@ -53,13 +46,7 @@ class ZipExporterPreference(context: Context, attrs: AttributeSet?) : Preference
                         return@withContext null
                     }
                     try {
-                        ZipOutputStream(outputFile.outputStream).use { zip ->
-                            for ((name, config) in configs) {
-                                zip.putNextEntry(ZipEntry("$name.conf"))
-                                zip.write(config.toWgQuickString().toByteArray(StandardCharsets.UTF_8))
-                            }
-                            zip.closeEntry()
-                        }
+                        TunnelZipExporter.write(outputFile.outputStream, configs)
                     } catch (e: Throwable) {
                         outputFile.delete()
                         throw e

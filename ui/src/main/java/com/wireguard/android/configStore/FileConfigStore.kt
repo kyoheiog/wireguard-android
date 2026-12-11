@@ -7,6 +7,7 @@ package com.wireguard.android.configStore
 import android.content.Context
 import android.util.Log
 import com.wireguard.android.R
+import com.wireguard.android.model.TunnelNames
 import com.wireguard.config.BadConfigException
 import com.wireguard.config.Config
 import java.io.File
@@ -45,8 +46,48 @@ class FileConfigStore(private val context: Context) : ConfigStore {
             .toSet()
     }
 
+    private val groupsDirectory
+        get() = File(context.filesDir, "tunnel-groups")
+
+    override fun readGroups(): List<ConfigStore.StoredGroup> =
+        groupsDirectory.listFiles().orEmpty().filter { it.isDirectory && GROUP_ID.matches(it.name) }.mapNotNull { directory ->
+            try {
+                val title = File(directory, GROUP_TITLE).readText()
+                val profiles = directory.listFiles().orEmpty()
+                    .filter { it.isFile && it.name.endsWith(".conf") }
+                    .map { it.name.removeSuffix(".conf") }
+                ConfigStore.StoredGroup(directory.name, title, profiles)
+            } catch (e: IOException) {
+                Log.e(TAG, "Could not read stored tunnel group", e)
+                null
+            }
+        }
+
+    override fun createGroup(id: String, title: String, profiles: Map<String, Config>) {
+        check(GROUP_ID.matches(id))
+        check(profiles.isNotEmpty() && profiles.keys.all(TunnelNames::isValid))
+        val directory = File(groupsDirectory, id)
+        val staging = File(groupsDirectory, ".$id")
+        if (!staging.mkdirs())
+            throw IOException(context.getString(R.string.create_output_dir_error))
+        try {
+            File(staging, GROUP_TITLE).writeText(title)
+            for ((name, config) in profiles) {
+                File(staging, "$name.conf").writeText(config.toWgQuickString())
+            }
+            if (!staging.renameTo(directory))
+                throw IOException(context.getString(R.string.config_rename_error, title))
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
     private fun fileFor(name: String): File {
-        return File(context.filesDir, "$name.conf")
+        if ('/' !in name) return File(context.filesDir, "$name.conf")
+        val group = name.substringBefore('/')
+        val profile = name.substringAfter('/')
+        check(GROUP_ID.matches(group) && TunnelNames.isValid(profile))
+        return File(groupsDirectory, "$group/$profile.conf")
     }
 
     @Throws(BadConfigException::class, IOException::class)
@@ -77,6 +118,8 @@ class FileConfigStore(private val context: Context) : ConfigStore {
     }
 
     companion object {
+        private const val GROUP_TITLE = "title.txt"
+        private val GROUP_ID = Regex("[a-f0-9-]{36}")
         private const val TAG = "WireGuard/FileConfigStore"
     }
 }

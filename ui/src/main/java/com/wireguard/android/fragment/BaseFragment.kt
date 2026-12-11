@@ -64,6 +64,10 @@ abstract class BaseFragment : Fragment(), OnSelectedTunnelChangedListener {
             is TunnelListItemBinding -> binding.item
             else -> return
         } ?: return
+        setTunnelState(view, tunnel, checked)
+    }
+
+    protected fun setTunnelState(view: View, tunnel: ObservableTunnel, checked: Boolean) {
         val activity = activity ?: return
         activity.lifecycleScope.launch {
             if (Application.getBackend() is GoBackend) {

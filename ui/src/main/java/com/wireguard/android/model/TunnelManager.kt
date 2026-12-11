@@ -21,6 +21,7 @@ import com.wireguard.android.backend.Statistics
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.configStore.ConfigStore
 import com.wireguard.android.databinding.ObservableSortedKeyedArrayList
+import com.wireguard.android.databinding.ObservableKeyedArrayList
 import com.wireguard.android.util.ErrorMessages
 import com.wireguard.android.util.UserKnobs
 import com.wireguard.android.util.applicationScope
@@ -31,11 +32,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * Maintains and mediates changes to the set of available WireGuard tunnels,
@@ -49,7 +53,56 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         val byOrder = (order[a] ?: Int.MAX_VALUE).compareTo(order[b] ?: Int.MAX_VALUE)
         if (byOrder != 0) byOrder else TunnelComparator.compare(a, b)
     }
+    private val standalone = ObservableKeyedArrayList<String, ObservableTunnel>()
+    private val groupTitles = linkedMapOf<String, String>()
+    private val groupLastUsed = mutableMapOf<String, String>()
+    private val mutableGroups = MutableStateFlow<List<TunnelGroup>>(emptyList())
+    val groups = mutableGroups.asStateFlow()
     private var haveLoaded = false
+
+    private fun refreshStandalone() {
+        val visible = tunnelMap.filter { it.groupId == null }
+        if (standalone != visible) {
+            standalone.clear()
+            standalone.addAll(visible)
+        }
+    }
+
+    private fun refreshGroups() {
+        val profiles = tunnelMap.groupBy { it.groupId }
+        mutableGroups.value = groupTitles.mapNotNull { (id, title) ->
+            val members = profiles[id] ?: return@mapNotNull null
+            TunnelGroup(id, title, members, groupLastUsed[id], members.filter { it.state == Tunnel.State.UP }.map { it.name }.toSet())
+        }.sortedBy { it.title }
+    }
+
+    internal fun onTunnelStateChanged(tunnel: ObservableTunnel) {
+        if (tunnel.groupId != null)
+            applicationScope.launch { refreshGroups() }
+    }
+
+    suspend fun getStandaloneTunnels(): ObservableKeyedArrayList<String, ObservableTunnel> {
+        getTunnels()
+        return standalone
+    }
+
+    suspend fun createGroup(title: String, profiles: Map<String, Config>) = withContext(Dispatchers.Main.immediate) {
+        getTunnels()
+        mutationMutex.withLock {
+            val id = UUID.randomUUID().toString()
+            profiles.keys.forEach { validateName(it, id) }
+            var uniqueTitle = title
+            var suffix = 2
+            while (uniqueTitle in groupTitles.values) uniqueTitle = "$title (${suffix++})"
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) { configStore.createGroup(id, uniqueTitle, profiles) }
+                groupTitles[id] = uniqueTitle
+                profiles.forEach { (name, config) -> addToList("$id/$name", config, Tunnel.State.DOWN) }
+                refreshGroups()
+            }
+            uniqueTitle
+        }
+    }
 
     private fun addToList(name: String, config: Config?, state: Tunnel.State): ObservableTunnel {
         val tunnel = ObservableTunnel(this, name, config, state)
@@ -65,29 +118,33 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             validateName(name)
             withContext(NonCancellable) {
                 addToList(name, withContext(Dispatchers.IO) { configStore.create(name, config!!) }, Tunnel.State.DOWN)
+                    .also { refreshStandalone() }
             }
         }
     }
 
-    private fun validateName(name: String) {
+    private fun validateName(name: String, groupId: String? = null): String {
         require(TunnelNames.isValid(name)) { context.getString(R.string.tunnel_error_invalid_name) }
-        val interfaceName = TunnelNames.interfaceName(name)
-        require(tunnelMap.none { it.name == name || it.interfaceName == interfaceName }) {
+        val key = if (groupId == null) name else "$groupId/$name"
+        val interfaceName = TunnelNames.interfaceName(key)
+        require(tunnelMap.none { it.name == key || it.interfaceName == interfaceName }) {
             context.getString(R.string.tunnel_error_already_exists, name)
         }
+        return key
     }
 
     suspend fun setTunnelOrder(names: List<String>) = withContext(Dispatchers.Main.immediate) {
         getTunnels()
         mutationMutex.withLock {
             val existing = tunnelMap.toList()
-            val knownNames = existing.map { it.name }.toSet()
+            val knownNames = standalone.map { it.name }.toSet()
             val newOrder = names.distinct().filter { it in knownNames }
             withContext(NonCancellable) {
                 UserKnobs.setTunnelOrder(newOrder)
                 tunnelMap.clear()
                 order = newOrder.withIndex().associate { it.value to it.index }
                 tunnelMap.addAll(existing)
+                refreshStandalone()
             }
         }
     }
@@ -121,6 +178,10 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
                         lastUsedTunnel = tunnel
                     throw e
                 }
+                if (tunnel.groupId == null)
+                    refreshStandalone()
+                else
+                    refreshGroups()
                 if (tunnel.name in order) {
                     order = order - tunnel.name
                     persistOrder()
@@ -146,7 +207,14 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         applicationScope.launch {
             try {
                 order = UserKnobs.tunnelOrder.first().withIndex().associate { it.value to it.index }
-                onTunnelsLoaded(withContext(Dispatchers.IO) { configStore.enumerate() }, withContext(Dispatchers.IO) { getBackend().runningTunnelNames })
+                val storedGroups = withContext(Dispatchers.IO) { configStore.readGroups() }
+                val present = withContext(Dispatchers.IO) { configStore.enumerate() }.toMutableList()
+                for ((id, title, names) in storedGroups) {
+                    groupTitles[id] = title
+                    present.addAll(names.map { "$id/$it" })
+                    UserKnobs.groupLastUsed(id).first()?.let { groupLastUsed[id] = it }
+                }
+                onTunnelsLoaded(present, withContext(Dispatchers.IO) { getBackend().runningTunnelNames })
             } catch (e: Throwable) {
                 Log.e(TAG, Log.getStackTraceString(e))
             }
@@ -160,6 +228,8 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             val lastUsedName = UserKnobs.lastUsedTunnel.first()
             if (lastUsedName != null)
                 lastUsedTunnel = tunnelMap[lastUsedName]
+            refreshStandalone()
+            refreshGroups()
             haveLoaded = true
             restoreState(true)
             tunnels.complete(tunnelMap)
@@ -208,7 +278,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
 
     suspend fun setTunnelName(tunnel: ObservableTunnel, name: String): String = withContext(Dispatchers.Main.immediate) {
         mutationMutex.withLock {
-            validateName(name)
+            val newKey = validateName(name, tunnel.groupId)
             val oldName = tunnel.name
             val originalState = tunnel.state
             val config = if (originalState == Tunnel.State.UP) tunnel.getConfigAsync() else null
@@ -221,13 +291,13 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
                     if (config != null)
                         withContext(Dispatchers.IO) { getBackend().setState(tunnel, Tunnel.State.DOWN, null) }
                     try {
-                        withContext(Dispatchers.IO) { configStore.rename(oldName, name) }
+                        withContext(Dispatchers.IO) { configStore.rename(oldName, newKey) }
                     } catch (e: Exception) {
                         if (config != null)
                             withContext(Dispatchers.IO) { getBackend().setState(tunnel, Tunnel.State.UP, config) }
                         throw e
                     }
-                    tunnel.onNameChanged(name)
+                    tunnel.onNameChanged(newKey)
                     if (config != null)
                         withContext(Dispatchers.IO) { getBackend().setState(tunnel, Tunnel.State.UP, config) }
                 } catch (e: Exception) {
@@ -244,14 +314,30 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
                     tunnelMap.add(tunnel)
                     if (wasLastUsed)
                         lastUsedTunnel = tunnel
+                    if (tunnel.groupId == null) {
+                        // The same tunnel object can have a new key and list position.
+                        standalone.clear()
+                        refreshStandalone()
+                    } else {
+                        val groupId = tunnel.groupId!!
+                        if (groupLastUsed[groupId] == oldName && oldName != tunnel.name)
+                            rememberGroupTunnel(tunnel)
+                        refreshGroups()
+                    }
                     if (orderChanged)
                         persistOrder()
                     if (originalState == Tunnel.State.UP)
                         saveState()
                 }
-                tunnel.name
+                tunnel.displayName
             }
         }
+    }
+
+    private suspend fun rememberGroupTunnel(tunnel: ObservableTunnel) {
+        val groupId = tunnel.groupId ?: return
+        groupLastUsed[groupId] = tunnel.name
+        UserKnobs.setGroupLastUsed(groupId, tunnel.name)
     }
 
     suspend fun setTunnelState(tunnel: ObservableTunnel, state: Tunnel.State): Tunnel.State = withContext(Dispatchers.Main.immediate) {
@@ -260,12 +346,24 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             var throwable: Throwable? = null
             try {
                 newState = withContext(Dispatchers.IO) { getBackend().setState(tunnel, state, tunnel.getConfigAsync()) }
-                if (newState == Tunnel.State.UP)
+                if (newState == Tunnel.State.UP) {
                     lastUsedTunnel = tunnel
+                    rememberGroupTunnel(tunnel)
+                    val groupId = tunnel.groupId
+                    if (groupId != null) {
+                        // The kernel backend can run several tunnels at once. Keep one active per group.
+                        val otherActive = tunnelMap.filter { it !== tunnel && it.groupId == groupId && it.state == Tunnel.State.UP }
+                        for (other in otherActive) {
+                            val down = withContext(Dispatchers.IO) { getBackend().setState(other, Tunnel.State.DOWN, null) }
+                            other.onStateChanged(down)
+                        }
+                    }
+                }
             } catch (e: Throwable) {
                 throwable = e
             }
             tunnel.onStateChanged(newState)
+            if (tunnel.groupId != null) refreshGroups()
             saveState()
             if (throwable != null)
                 throw throwable

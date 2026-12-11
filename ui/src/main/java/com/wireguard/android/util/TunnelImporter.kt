@@ -14,99 +14,94 @@ import com.wireguard.android.Application
 import com.wireguard.android.R
 import com.wireguard.android.fragment.ConfigNamingDialogFragment
 import com.wireguard.android.model.ObservableTunnel
+import com.wireguard.android.model.TunnelNames
 import com.wireguard.config.Config
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
+import java.io.IOException
 import java.nio.charset.StandardCharsets
-import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
 object TunnelImporter {
-    suspend fun importTunnel(contentResolver: ContentResolver, uri: Uri, messageCallback: (CharSequence) -> Unit) = withContext(Dispatchers.IO) {
-        val context = Application.get().applicationContext
-        val futureTunnels = ArrayList<Deferred<ObservableTunnel>>()
-        val throwables = ArrayList<Throwable>()
-        try {
-            val columns = arrayOf(OpenableColumns.DISPLAY_NAME)
-            var name = ""
-            contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) {
-                    name = cursor.getString(0)
-                }
-            }
-            if (name.isEmpty()) {
-                name = Uri.decode(uri.lastPathSegment)
-            }
-            var idx = name.lastIndexOf('/')
-            if (idx >= 0) {
-                require(idx < name.length - 1) { context.getString(R.string.illegal_filename_error, name) }
-                name = name.substring(idx + 1)
-            }
-            val isZip = name.lowercase().endsWith(".zip")
-            if (name.lowercase().endsWith(".conf")) {
-                name = name.substring(0, name.length - ".conf".length)
-            } else {
-                require(isZip) { context.getString(R.string.bad_extension_error) }
-            }
+    suspend fun fileName(contentResolver: ContentResolver, uri: Uri): String = withContext(Dispatchers.IO) {
+        val display = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        (display ?: Uri.decode(uri.lastPathSegment).orEmpty()).substringAfterLast('/')
+    }
 
-            if (isZip) {
-                ZipInputStream(contentResolver.openInputStream(uri)).use { zip ->
-                    val reader = BufferedReader(InputStreamReader(zip, StandardCharsets.UTF_8))
-                    var entry: ZipEntry?
+    suspend fun importTunnel(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        asGroup: Boolean = false,
+        messageCallback: (CharSequence) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        val context = Application.get()
+        val imported = ArrayList<ObservableTunnel>()
+        val errors = ArrayList<Throwable>()
+        val manager = Application.getTunnelManager()
+        var groupMessage: String? = null
+        try {
+            val file = fileName(contentResolver, uri)
+            val extension = file.substringAfterLast('.', "").lowercase()
+            val name = file.substringBeforeLast('.')
+            require(extension == "conf" || extension == "zip") { context.getString(R.string.bad_extension_error) }
+            val stream = contentResolver.openInputStream(uri) ?: throw IOException(context.getString(R.string.no_configs_error))
+            if (extension == "conf") {
+                imported.add(manager.create(name, stream.use { Config.parse(it) }))
+            } else {
+                val profiles = linkedMapOf<String, Config>()
+                ZipInputStream(stream).use { zip ->
                     while (true) {
-                        entry = zip.nextEntry ?: break
-                        name = entry.name
-                        idx = name.lastIndexOf('/')
-                        if (idx >= 0) {
-                            if (idx >= name.length - 1) {
-                                continue
-                            }
-                            name = name.substring(name.lastIndexOf('/') + 1)
-                        }
-                        if (name.lowercase().endsWith(".conf")) {
-                            name = name.substring(0, name.length - ".conf".length)
-                        } else {
-                            continue
-                        }
+                        val entry = zip.nextEntry ?: break
+                        val basename = entry.name.substringAfterLast('/')
+                        if (entry.isDirectory || !basename.endsWith(".conf", ignoreCase = true)) continue
+                        val profile = basename.dropLast(5)
                         try {
-                            Config.parse(reader)
-                        } catch (e: Throwable) {
-                            throwables.add(e)
-                            null
-                        }?.let {
-                            val nameCopy = name
-                            futureTunnels.add(async(SupervisorJob()) { Application.getTunnelManager().create(nameCopy, it) })
+                            val config = Config.parse(BufferedReader(InputStreamReader(zip, StandardCharsets.UTF_8)))
+                            if (asGroup) {
+                                require(TunnelNames.isValid(profile)) { context.getString(R.string.tunnel_error_invalid_name) }
+                                require(profile !in profiles) { context.getString(R.string.tunnel_error_already_exists, profile) }
+                                profiles[profile] = config
+                            } else {
+                                imported.add(manager.create(profile, config))
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            errors.add(e)
                         }
                     }
                 }
+                if (asGroup && profiles.isNotEmpty()) {
+                    val title = manager.createGroup(name.ifBlank { context.getString(R.string.tunnel_group_default_title) }, profiles)
+                    groupMessage = if (errors.isEmpty()) {
+                        context.getString(R.string.tunnel_group_imported, title, profiles.size)
+                    } else {
+                        context.getString(R.string.tunnel_group_partial_import, title, profiles.size, errors.size)
+                    }
+                }
+                require(imported.isNotEmpty() || profiles.isNotEmpty() || errors.isNotEmpty()) {
+                    context.getString(R.string.no_configs_error)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errors.add(e)
+        }
+        withContext(Dispatchers.Main.immediate) {
+            val message = groupMessage
+            if (message != null) {
+                errors.forEach { Log.e(TAG, "Could not import a group profile", it) }
+                messageCallback(message)
             } else {
-                futureTunnels.add(async(SupervisorJob()) { Application.getTunnelManager().create(name, Config.parse(contentResolver.openInputStream(uri)!!)) })
+                onTunnelImportFinished(imported, errors, messageCallback)
             }
-
-            if (futureTunnels.isEmpty()) {
-                if (throwables.size == 1) {
-                    throw throwables[0]
-                } else {
-                    require(throwables.isNotEmpty()) { context.getString(R.string.no_configs_error) }
-                }
-            }
-            val tunnels = futureTunnels.mapNotNull {
-                try {
-                    it.await()
-                } catch (e: Throwable) {
-                    throwables.add(e)
-                    null
-                }
-            }
-            withContext(Dispatchers.Main.immediate) { onTunnelImportFinished(tunnels, throwables, messageCallback) }
-        } catch (e: Throwable) {
-            withContext(Dispatchers.Main.immediate) { onTunnelImportFinished(emptyList(), listOf(e), messageCallback) }
         }
     }
 

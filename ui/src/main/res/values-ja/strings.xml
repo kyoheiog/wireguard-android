@@ -260,4 +260,26 @@
     <string name="tunnel_qr_too_large">設定が大きすぎてQRコードにできません。.conf ファイルで出力してください。</string>
     <string name="tunnel_qr_error">QRコードを表示できませんでした（%1$s）</string>
     <string name="biometric_prompt_tunnel_qr">設定のQRコードを表示するために認証を行います</string>
+    <string name="tunnel_group_default_title">ZIPグループ</string>
+    <string name="tunnel_group_import_title">ZIPの取り込み方を選ぶ</string>
+    <string name="tunnel_group_import_together">ひとまとめにする</string>
+    <string name="tunnel_group_import_separately">個別に追加する</string>
+    <string name="tunnel_group_imported">「%1$s」に設定を%2$d件追加しました</string>
+    <string name="tunnel_group_partial_import">「%1$s」に設定を%2$d件追加しました（%3$d件は取り込めませんでした）</string>
+    <string name="tunnel_group_export_title">書き出す設定を選ぶ</string>
+    <string name="tunnel_group_export_select">設定を選んで書き出す</string>
+    <string name="tunnel_group_export">ZIPで書き出す</string>
+    <string name="tunnel_group_export_saved">設定%1$d件をZIPに保存しました</string>
+    <string name="tunnel_group_export_row">%1$s · %2$s</string>
+    <string name="tunnel_group_other">その他・地域不明</string>
+    <string name="tunnel_group_recent">%1$s（前回の接続先）</string>
+    <string name="tunnel_group_active">接続中 · %1$s</string>
+    <string name="tunnel_group_last_used">前回の接続先 · %1$s</string>
+    <string name="tunnel_group_toggle">%1$s の接続を切り替える</string>
+    <string name="tunnel_group_connect">接続</string>
+    <string name="tunnel_group_details">詳細</string>
+    <string name="tunnel_group_countries">国一覧</string>
+    <plurals name="tunnel_group_count">
+        <item quantity="other">%d件の設定</item>
+    </plurals>
 </resources>

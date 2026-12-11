@@ -32,21 +32,31 @@ class ObservableTunnel internal constructor(
     @Bindable
     override fun getName() = name
 
+    @get:Bindable
+    val displayName: String
+        get() = name.substringAfterLast('/')
+
+    val groupId: String?
+        get() = name.substringBefore('/', "").ifEmpty { null }
+
     private var backendName = TunnelNames.interfaceName(name)
 
     override fun getInterfaceName() = backendName
 
+    override fun getSessionName() = displayName
+
     suspend fun setNameAsync(name: String): String = withContext(Dispatchers.Main.immediate) {
-        if (name != this@ObservableTunnel.name)
+        if (name != this@ObservableTunnel.displayName)
             manager.setTunnelName(this@ObservableTunnel, name)
         else
-            this@ObservableTunnel.name
+            this@ObservableTunnel.displayName
     }
 
     fun onNameChanged(name: String): String {
         this.name = name
         backendName = TunnelNames.interfaceName(name)
         notifyPropertyChanged(BR.name)
+        notifyPropertyChanged(BR.displayName)
         return name
     }
 
@@ -63,6 +73,7 @@ class ObservableTunnel internal constructor(
         if (state != Tunnel.State.UP) onStatisticsChanged(null)
         this.state = state
         notifyPropertyChanged(BR.state)
+        manager.onTunnelStateChanged(this)
         return state
     }
 

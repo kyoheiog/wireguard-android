@@ -38,7 +38,7 @@ class ToggleSwitch @JvmOverloads constructor(context: Context, attrs: AttributeS
         this.listener = listener
     }
 
-    interface OnBeforeCheckedChangeListener {
+    fun interface OnBeforeCheckedChangeListener {
         fun onBeforeCheckedChanged(toggleSwitch: ToggleSwitch?, checked: Boolean)
     }
 }

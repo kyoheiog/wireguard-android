@@ -277,4 +277,27 @@
     <string name="tunnel_qr_too_large">This configuration is too large for a QR code. Export it as a .conf file.</string>
     <string name="tunnel_qr_error">Could not show QR code (%1$s)</string>
     <string name="biometric_prompt_tunnel_qr">Authenticate to show the configuration QR code</string>
+    <string name="tunnel_group_default_title">ZIP group</string>
+    <string name="tunnel_group_import_title">How should this ZIP be imported?</string>
+    <string name="tunnel_group_import_together">Import as a group</string>
+    <string name="tunnel_group_import_separately">Import separately</string>
+    <string name="tunnel_group_imported">Added “%1$s” with %2$d profiles</string>
+    <string name="tunnel_group_partial_import">Added “%1$s” with %2$d profiles (%3$d could not be imported)</string>
+    <string name="tunnel_group_export_title">Choose profiles to export</string>
+    <string name="tunnel_group_export_select">Select profiles to export</string>
+    <string name="tunnel_group_export">Export ZIP</string>
+    <string name="tunnel_group_export_saved">Saved ZIP with %1$d profiles</string>
+    <string name="tunnel_group_export_row">%1$s · %2$s</string>
+    <string name="tunnel_group_other">Other or unknown region</string>
+    <string name="tunnel_group_recent">%1$s (last connected)</string>
+    <string name="tunnel_group_active">Connected · %1$s</string>
+    <string name="tunnel_group_last_used">Last connected · %1$s</string>
+    <string name="tunnel_group_toggle">Connect or disconnect %1$s</string>
+    <string name="tunnel_group_connect">Connect</string>
+    <string name="tunnel_group_details">Details</string>
+    <string name="tunnel_group_countries">Countries</string>
+    <plurals name="tunnel_group_count">
+        <item quantity="one">%d profile</item>
+        <item quantity="other">%d profiles</item>
+    </plurals>
 </resources>

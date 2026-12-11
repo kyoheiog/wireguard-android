@@ -75,6 +75,15 @@ object UserKnobs {
         }
     }
 
+    fun groupLastUsed(groupId: String): Flow<String?> =
+        Application.getPreferencesDataStore().data.map { it[groupLastUsedKey(groupId)] }
+
+    suspend fun setGroupLastUsed(groupId: String, tunnelKey: String) {
+        Application.getPreferencesDataStore().edit { it[groupLastUsedKey(groupId)] = tunnelKey }
+    }
+
+    private fun groupLastUsedKey(groupId: String) = stringPreferencesKey("group_last_used_$groupId")
+
     private val TUNNEL_ORDER = stringPreferencesKey("tunnel_order")
     val tunnelOrder: Flow<List<String>>
         get() = Application.getPreferencesDataStore().data.map { preferences ->

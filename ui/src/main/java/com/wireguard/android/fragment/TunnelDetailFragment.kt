@@ -12,12 +12,12 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.MenuProvider
+import androidx.core.view.isVisible
 import androidx.databinding.DataBindingUtil
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -34,7 +34,6 @@ import com.wireguard.android.databinding.TunnelDetailFragmentBinding
 import com.wireguard.android.databinding.TunnelDetailPeerBinding
 import com.wireguard.android.model.ObservableTunnel
 import com.wireguard.android.util.AdminKnobs
-import com.wireguard.android.util.BiometricAuthenticator
 import com.wireguard.android.util.ErrorMessages
 import com.wireguard.android.util.QuantityFormatter
 import kotlinx.coroutines.CancellationException
@@ -88,38 +87,7 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
         outState.putString(EXPORT_NAME, pendingExportName)
     }
 
-    override fun onPrepareMenu(menu: Menu) {
-        val allowExport = selectedTunnel != null && !AdminKnobs.disableConfigExport
-        menu.findItem(R.id.menu_tunnel_qr)?.isVisible = allowExport
-        menu.findItem(R.id.menu_tunnel_conf)?.isVisible = allowExport
-    }
-
-    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-        val showQr = when (menuItem.itemId) {
-            R.id.menu_tunnel_qr -> true
-            R.id.menu_tunnel_conf -> false
-            else -> return false
-        }
-        val tunnel = selectedTunnel ?: return true
-        if (AdminKnobs.disableConfigExport) return true
-        val prompt = if (showQr) R.string.biometric_prompt_tunnel_qr else R.string.biometric_prompt_zip_exporter_title
-        BiometricAuthenticator.authenticate(prompt, this) {
-            when (it) {
-                is BiometricAuthenticator.Result.Success, BiometricAuthenticator.Result.HardwareUnavailableOrDisabled -> {
-                    if (view == null || selectedTunnel != tunnel || AdminKnobs.disableConfigExport) return@authenticate
-                    if (showQr) {
-                        showQr(tunnel)
-                    } else {
-                        pendingExportName = tunnel.name
-                        exportLauncher.launch("${tunnel.name}.conf")
-                    }
-                }
-                is BiometricAuthenticator.Result.Failure -> showMessage(it.message)
-                BiometricAuthenticator.Result.Cancelled -> Unit
-            }
-        }
-        return true
-    }
+    override fun onMenuItemSelected(menuItem: MenuItem) = false
 
     private fun showQr(tunnel: ObservableTunnel) {
         viewLifecycleOwner.lifecycleScope.launch {
@@ -145,12 +113,11 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
                 }
                 qrDialog?.dismiss()
                 qrDialog = dialogBuilder
-                    .setTitle(tunnel.name)
+                    .setTitle(tunnel.displayName)
                     .setMessage(R.string.tunnel_qr_description)
                     .setView(container)
                     .setPositiveButton(R.string.tunnel_qr_close, null)
                     .create().also { dialog ->
-                        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         dialog.setOnDismissListener { qrDialog = null }
                         dialog.show()
                     }
@@ -185,6 +152,16 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         requireActivity().addMenuProvider(this, viewLifecycleOwner, Lifecycle.State.RESUMED)
+        binding?.showTunnelQr?.setOnClickListener {
+            selectedTunnel?.takeUnless { AdminKnobs.disableConfigExport }?.let(::showQr)
+        }
+        binding?.exportTunnelConf?.setOnClickListener {
+            val tunnel = selectedTunnel ?: return@setOnClickListener
+            if (!AdminKnobs.disableConfigExport) {
+                pendingExportName = tunnel.name
+                exportLauncher.launch("${tunnel.displayName}.conf")
+            }
+        }
     }
 
     override fun onDestroyView() {
@@ -209,6 +186,7 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
         activity?.invalidateOptionsMenu()
         qrDialog?.dismiss()
         binding.tunnel = newTunnel
+        binding.tunnelExportActions.isVisible = newTunnel != null && !AdminKnobs.disableConfigExport
         if (newTunnel == null) {
             binding.config = null
         } else {

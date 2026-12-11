@@ -10,6 +10,11 @@ import com.wireguard.config.Config
  * Interface for persistent storage providers for WireGuard configurations.
  */
 interface ConfigStore {
+    data class StoredGroup(val id: String, val title: String, val profileNames: List<String>)
+
+    fun readGroups(): List<StoredGroup>
+    fun createGroup(id: String, title: String, profiles: Map<String, Config>)
+
     /**
      * Create a persistent tunnel, which must have a unique name within the persistent storage
      * medium.

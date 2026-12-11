@@ -10,12 +10,4 @@
         android:icon="@drawable/ic_action_edit"
         android:title="@string/edit"
         app:showAsAction="always" />
-    <item
-        android:id="@+id/menu_tunnel_qr"
-        android:title="@string/tunnel_qr"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/menu_tunnel_conf"
-        android:title="@string/tunnel_conf"
-        app:showAsAction="never" />
 </menu>

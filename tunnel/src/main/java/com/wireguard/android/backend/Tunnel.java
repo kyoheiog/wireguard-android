@@ -29,6 +29,11 @@ public interface Tunnel {
      */
     String getName();
 
+    /** User-visible label for the Android VPN session. */
+    default String getSessionName() {
+        return getName();
+    }
+
     /** The name used by WireGuard backends. Must pass the interface name validation. */
     default String getInterfaceName() {
         return getName();

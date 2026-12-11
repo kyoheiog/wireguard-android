@@ -295,7 +295,7 @@ public final class GoBackend implements Backend {
 
             // Create the vpn tunnel with android API
             final VpnService.Builder builder = service.getBuilder();
-            builder.setSession(tunnel.getName());
+            builder.setSession(tunnel.getSessionName());
 
             for (final String excludedApplication : config.getInterface().getExcludedApplications())
                 builder.addDisallowedApplication(excludedApplication);

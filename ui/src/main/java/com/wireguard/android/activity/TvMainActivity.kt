@@ -124,7 +124,7 @@ class TvMainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = TvActivityBinding.inflate(layoutInflater)
         lifecycleScope.launch {
-            binding.tunnels = Application.getTunnelManager().getTunnels()
+            binding.tunnels = Application.getTunnelManager().getStandaloneTunnels()
             if (binding.tunnels?.isEmpty() == true)
                 binding.importButton.requestFocus()
             else
