@@ -28,9 +28,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import com.google.zxing.qrcode.QRCodeReader
 import com.journeyapps.barcodescanner.ScanContract
@@ -38,8 +36,6 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.wireguard.android.Application
 import com.wireguard.android.R
 import com.wireguard.android.activity.TunnelCreatorActivity
-import com.wireguard.android.databinding.ObservableKeyedRecyclerViewAdapter
-import com.wireguard.android.databinding.ObservableKeyedRecyclerViewAdapter.RowConfigurationHandler
 import com.wireguard.android.databinding.TunnelListFragmentBinding
 import com.wireguard.android.databinding.TunnelListItemBinding
 import com.wireguard.android.model.ObservableTunnel
@@ -68,8 +64,7 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
     private var actionMode: ActionMode? = null
     private var backPressedCallback: OnBackPressedCallback? = null
     private var binding: TunnelListFragmentBinding? = null
-    private var groupsAdapter: TunnelGroupAdapter? = null
-    private var tunnelsAdapter: ObservableKeyedRecyclerViewAdapter<String, ObservableTunnel>? = null
+    private var tunnelsAdapter: TunnelListAdapter? = null
     private var pendingExportKeys: ArrayList<String>? = null
     private val groupExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val keys = pendingExportKeys
@@ -171,11 +166,8 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
                 }
             }
         }
-        if (savedInstanceState != null) {
-            val checkedItems = savedInstanceState.getIntegerArrayList(CHECKED_ITEMS)
-            if (checkedItems != null) {
-                for (i in checkedItems) actionModeListener.setItemChecked(i, true)
-            }
+        savedInstanceState?.getStringArrayList(CHECKED_ITEMS)?.forEach {
+            actionModeListener.setItemChecked(it, true)
         }
     }
 
@@ -191,11 +183,13 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
         if (menuItem.itemId != R.id.menu_tunnel_order) return false
         viewLifecycleOwner.lifecycleScope.launch {
-            val tunnels = Application.getTunnelManager().getStandaloneTunnels()
-            if (tunnels.size < 2) {
+            val manager = Application.getTunnelManager()
+            manager.getTunnels()
+            val entries = manager.listEntries.value
+            if (entries.size < 2) {
                 showSnackbar(getString(R.string.tunnel_order_need_two))
             } else if (!childFragmentManager.isStateSaved && childFragmentManager.findFragmentByTag("tunnel_order") == null) {
-                TunnelOrderDialog.newInstance(tunnels.map { it.name }).showNow(childFragmentManager, "tunnel_order")
+                TunnelOrderDialog.newInstance(entries).showNow(childFragmentManager, "tunnel_order")
             }
         }
         return true
@@ -245,27 +239,22 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
 
     override fun onDestroyView() {
         binding?.tunnelList?.adapter = null
-        tunnelsAdapter?.setList(null)
         tunnelsAdapter = null
-        groupsAdapter = null
         binding = null
         super.onDestroyView()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putIntegerArrayList(CHECKED_ITEMS, actionModeListener.getCheckedItems())
+        outState.putStringArrayList(CHECKED_ITEMS, ArrayList(actionModeListener.checkedItems))
         outState.putStringArrayList(EXPORT_KEYS, pendingExportKeys)
     }
 
     override fun onSelectedTunnelChanged(oldTunnel: ObservableTunnel?, newTunnel: ObservableTunnel?) {
         binding ?: return
         activity?.invalidateOptionsMenu()
-        lifecycleScope.launch {
-            val tunnels = Application.getTunnelManager().getStandaloneTunnels()
-            if (newTunnel != null) viewForTunnel(newTunnel, tunnels)?.setSingleSelected(true)
-            if (oldTunnel != null) viewForTunnel(oldTunnel, tunnels)?.setSingleSelected(false)
-        }
+        oldTunnel?.let { tunnelsAdapter?.rebind(it.name) }
+        newTunnel?.let { tunnelsAdapter?.rebind(it.name) }
     }
 
     private fun onTunnelDeletionFinished(count: Int, throwable: Throwable?) {
@@ -284,53 +273,36 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
         super.onViewStateRestored(savedInstanceState)
         val binding = binding ?: return
-        val groups = TunnelGroupAdapter(::openGroup, ::toggleGroup)
-        groupsAdapter = groups
-        val tunnels = ObservableKeyedRecyclerViewAdapter<String, ObservableTunnel>(requireContext(), R.layout.tunnel_list_item, null)
-        tunnelsAdapter = tunnels
+        val adapter = TunnelListAdapter(::bindTunnel, ::openGroup, ::toggleGroup) { tunnel ->
+            if (actionMode == null) selectedTunnel = tunnel
+        }
+        tunnelsAdapter = adapter
         binding.tunnelList.layoutManager = LinearLayoutManager(requireContext())
-        binding.tunnelList.adapter = ConcatAdapter(groups, tunnels)
-        tunnels.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onChanged() = updateListVisibility()
-        })
+        binding.tunnelList.adapter = adapter
         viewLifecycleOwner.lifecycleScope.launch {
-            val manager = Application.getTunnelManager()
-            tunnels.setList(manager.getStandaloneTunnels())
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                manager.groups.collect {
-                    groups.groups = it
-                    updateListVisibility()
-                    activity?.invalidateOptionsMenu()
+                Application.getTunnelManager().listEntries.collect { entries ->
+                    adapter.entries = entries
+                    binding.emptyTunnelList.isVisible = entries.isEmpty()
+                    binding.tunnelList.isVisible = entries.isNotEmpty()
                 }
             }
         }
-        tunnels.setRowConfigurationHandler(object : RowConfigurationHandler<TunnelListItemBinding, ObservableTunnel> {
-            override fun onConfigureRow(binding: TunnelListItemBinding, item: ObservableTunnel, position: Int) {
-                binding.fragment = this@TunnelListFragment
-                binding.root.setOnClickListener {
-                    if (actionMode == null) {
-                        selectedTunnel = item
-                    } else {
-                        actionModeListener.toggleItemChecked(position)
-                    }
-                }
-                binding.root.setOnLongClickListener {
-                    actionModeListener.toggleItemChecked(position)
-                    true
-                }
-                if (actionMode != null)
-                    (binding.root as MultiselectableRelativeLayout).setMultiSelected(actionModeListener.checkedItems.contains(position))
-                else
-                    (binding.root as MultiselectableRelativeLayout).setSingleSelected(selectedTunnel == item)
-            }
-        })
-        updateListVisibility()
     }
 
-    private fun updateListVisibility() {
-        val hasItems = (tunnelsAdapter?.itemCount ?: 0) + (groupsAdapter?.itemCount ?: 0) > 0
-        binding?.emptyTunnelList?.isVisible = !hasItems
-        binding?.tunnelList?.isVisible = hasItems
+    private fun bindTunnel(binding: TunnelListItemBinding, tunnel: ObservableTunnel) {
+        binding.fragment = this
+        binding.root.setOnClickListener {
+            if (actionMode == null) selectedTunnel = tunnel
+            else actionModeListener.toggleItemChecked(tunnel.name)
+        }
+        binding.root.setOnLongClickListener {
+            actionModeListener.toggleItemChecked(tunnel.name)
+            true
+        }
+        val row = binding.root as MultiselectableRelativeLayout
+        if (actionMode != null) row.setMultiSelected(tunnel.name in actionModeListener.checkedItems)
+        else row.setSingleSelected(selectedTunnel == tunnel)
     }
 
     private fun openGroup(group: TunnelGroup) {
@@ -359,20 +331,9 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
             Toast.makeText(activity ?: Application.get(), message, Toast.LENGTH_SHORT).show()
     }
 
-    private fun viewForTunnel(tunnel: ObservableTunnel, tunnels: List<*>): MultiselectableRelativeLayout? {
-        val position = tunnels.indexOf(tunnel)
-        if (position < 0) return null
-        val listPosition = position + (groupsAdapter?.itemCount ?: 0)
-        return binding?.tunnelList?.findViewHolderForAdapterPosition(listPosition)?.itemView as? MultiselectableRelativeLayout
-    }
-
     private inner class ActionModeListener : ActionMode.Callback {
-        val checkedItems: MutableCollection<Int> = HashSet()
+        val checkedItems = mutableSetOf<String>()
         private var resources: Resources? = null
-
-        fun getCheckedItems(): ArrayList<Int> {
-            return ArrayList(checkedItems)
-        }
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
             return when (item.itemId) {
@@ -387,8 +348,7 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
                     activity.lifecycleScope.launch {
                         try {
                             val tunnels = Application.getTunnelManager().getStandaloneTunnels()
-                            val tunnelsToDelete = ArrayList<ObservableTunnel>()
-                            for (position in copyCheckedItems) tunnelsToDelete.add(tunnels[position])
+                            val tunnelsToDelete = copyCheckedItems.mapNotNull { tunnels[it] }
                             val futures = tunnelsToDelete.map { async(SupervisorJob()) { it.deleteAsync() } }
                             onTunnelDeletionFinished(futures.awaitAll().size, null)
                         } catch (e: Throwable) {
@@ -403,9 +363,7 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
                 R.id.menu_action_select_all -> {
                     lifecycleScope.launch {
                         val tunnels = Application.getTunnelManager().getStandaloneTunnels()
-                        for (i in 0 until tunnels.size) {
-                            setItemChecked(i, true)
-                        }
+                        for (tunnel in tunnels) setItemChecked(tunnel.name, true)
                     }
                     true
                 }
@@ -440,24 +398,23 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
             return false
         }
 
-        fun setItemChecked(position: Int, checked: Boolean) {
+        fun setItemChecked(key: String, checked: Boolean) {
             if (checked) {
-                checkedItems.add(position)
+                checkedItems.add(key)
             } else {
-                checkedItems.remove(position)
+                checkedItems.remove(key)
             }
-            val adapter = tunnelsAdapter
             if (actionMode == null && !checkedItems.isEmpty() && activity != null) {
                 (activity as AppCompatActivity).startSupportActionMode(this)
             } else if (actionMode != null && checkedItems.isEmpty()) {
                 actionMode!!.finish()
             }
-            adapter?.notifyItemChanged(position)
+            tunnelsAdapter?.rebind(key)
             updateTitle(actionMode)
         }
 
-        fun toggleItemChecked(position: Int) {
-            setItemChecked(position, !checkedItems.contains(position))
+        fun toggleItemChecked(key: String) {
+            setItemChecked(key, key !in checkedItems)
         }
 
         private fun updateTitle(mode: ActionMode?) {
@@ -495,7 +452,7 @@ class TunnelListFragment : BaseFragment(), MenuProvider {
 
     companion object {
         private const val EXPORT_KEYS = "group_export_keys"
-        private const val CHECKED_ITEMS = "CHECKED_ITEMS"
+        private const val CHECKED_ITEMS = "checked_tunnels"
         private const val TAG = "WireGuard/TunnelListFragment"
     }
 }

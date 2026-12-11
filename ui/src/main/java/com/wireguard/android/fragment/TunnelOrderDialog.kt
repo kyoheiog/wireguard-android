@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -20,23 +21,27 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.wireguard.android.Application
 import com.wireguard.android.R
 import com.wireguard.android.databinding.TunnelOrderItemBinding
+import com.wireguard.android.model.TunnelListEntry
 import com.wireguard.android.util.ErrorMessages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 class TunnelOrderDialog : DialogFragment() {
-    private lateinit var names: ArrayList<String>
+    private lateinit var keys: ArrayList<String>
+    private lateinit var titles: Map<String, String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        names = savedInstanceState?.getStringArrayList(NAMES)
-            ?: requireArguments().getStringArrayList(NAMES)!!
+        val args = requireArguments()
+        val originalKeys = args.getStringArrayList(KEYS) ?: args.getStringArrayList(LEGACY_NAMES).orEmpty()
+        keys = savedInstanceState?.getStringArrayList(KEYS) ?: ArrayList(originalKeys)
+        titles = originalKeys.zip(args.getStringArrayList(TITLES).orEmpty()).toMap()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putStringArrayList(NAMES, ArrayList(names))
+        outState.putStringArrayList(KEYS, ArrayList(keys))
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -61,14 +66,14 @@ class TunnelOrderDialog : DialogFragment() {
         touchHelper.attachToRecyclerView(list)
 
         val dm = resources.displayMetrics
-        val height = minOf((names.size * 56 * dm.density).roundToInt(), (dm.heightPixels * 0.45f).roundToInt())
+        val height = minOf((keys.size * 56 * dm.density).roundToInt(), (dm.heightPixels * 0.45f).roundToInt())
         return builder
             .setTitle(R.string.tunnel_order)
             .setMessage(R.string.tunnel_order_help)
             .setView(list)
             .setNeutralButton(R.string.tunnel_order_by_name) { _, _ -> save(emptyList()) }
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.tunnel_order_save) { _, _ -> save(names.toList()) }
+            .setPositiveButton(R.string.tunnel_order_save) { _, _ -> save(keys.toList()) }
             .create().also { dialog ->
                 dialog.setOnShowListener {
                     // The dialog's custom view container supplies its own layout params.
@@ -95,15 +100,18 @@ class TunnelOrderDialog : DialogFragment() {
     private inner class OrderAdapter : RecyclerView.Adapter<Holder>() {
         lateinit var touchHelper: ItemTouchHelper
 
-        override fun getItemCount() = names.size
+        override fun getItemCount() = keys.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
             Holder(TunnelOrderItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val binding = holder.binding
-            binding.tunnelName.text = names[position]
-            binding.dragHandle.contentDescription = getString(R.string.tunnel_order_handle, names[position])
+            val key = keys[position]
+            val title = titles[key] ?: key
+            binding.tunnelName.text = title
+            binding.groupIcon.isVisible = key.startsWith('/')
+            binding.dragHandle.contentDescription = getString(R.string.tunnel_order_handle, title)
             binding.dragHandle.setOnTouchListener { view, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> touchHelper.startDrag(holder)
@@ -130,18 +138,23 @@ class TunnelOrderDialog : DialogFragment() {
         }
 
         fun move(from: Int, to: Int): Boolean {
-            if (from !in names.indices || to !in names.indices || from == to) return false
-            names.add(to, names.removeAt(from))
+            if (from !in keys.indices || to !in keys.indices || from == to) return false
+            keys.add(to, keys.removeAt(from))
             notifyItemMoved(from, to)
             return true
         }
     }
 
     companion object {
-        private const val NAMES = "names"
+        private const val KEYS = "keys"
+        private const val TITLES = "titles"
+        private const val LEGACY_NAMES = "names"
 
-        fun newInstance(names: List<String>) = TunnelOrderDialog().apply {
-            arguments = Bundle().apply { putStringArrayList(NAMES, ArrayList(names)) }
+        internal fun newInstance(entries: List<TunnelListEntry>) = TunnelOrderDialog().apply {
+            arguments = Bundle().apply {
+                putStringArrayList(KEYS, ArrayList(entries.map { it.key }))
+                putStringArrayList(TITLES, ArrayList(entries.map { it.title }))
+            }
         }
     }
 }

@@ -267,7 +267,7 @@
     <string name="tunnel_order_handle">Reorder %1$s</string>
     <string name="tunnel_order_move_up">Move up</string>
     <string name="tunnel_order_move_down">Move down</string>
-    <string name="tunnel_order_need_two">Add at least two tunnels to change their order.</string>
+    <string name="tunnel_order_need_two">Add at least two tunnels or groups to change their order.</string>
     <string name="tunnel_conf">Export .conf file</string>
     <string name="tunnel_conf_saved">Configuration file saved.</string>
     <string name="tunnel_conf_error">Could not save configuration (%1$s)</string>
@@ -300,4 +300,6 @@
         <item quantity="one">%d profile</item>
         <item quantity="other">%d profiles</item>
     </plurals>
+    <string name="tunnel_group_back">Back</string>
+    <string name="tunnel_group_details_for">Show details for %1$s</string>
 </resources>

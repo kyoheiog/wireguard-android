@@ -56,8 +56,9 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
     private val standalone = ObservableKeyedArrayList<String, ObservableTunnel>()
     private val groupTitles = linkedMapOf<String, String>()
     private val groupLastUsed = mutableMapOf<String, String>()
-    private val mutableGroups = MutableStateFlow<List<TunnelGroup>>(emptyList())
-    val groups = mutableGroups.asStateFlow()
+    private var groupEntries = emptyList<TunnelListEntry.Group>()
+    private val mutableListEntries = MutableStateFlow<List<TunnelListEntry>>(emptyList())
+    internal val listEntries = mutableListEntries.asStateFlow()
     private var haveLoaded = false
 
     private fun refreshStandalone() {
@@ -66,14 +67,26 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             standalone.clear()
             standalone.addAll(visible)
         }
+        refreshListEntries()
+    }
+
+    private fun refreshListEntries() {
+        mutableListEntries.value = (standalone.map { TunnelListEntry.Single(it) } + groupEntries)
+            .sortedWith { a, b ->
+                val byPosition = (order[a.key] ?: Int.MAX_VALUE).compareTo(order[b.key] ?: Int.MAX_VALUE)
+                if (byPosition != 0) byPosition
+                else TunnelComparator.compare(a.title, b.title).takeIf { it != 0 } ?: a.key.compareTo(b.key)
+            }
     }
 
     private fun refreshGroups() {
         val profiles = tunnelMap.groupBy { it.groupId }
-        mutableGroups.value = groupTitles.mapNotNull { (id, title) ->
+        groupEntries = groupTitles.mapNotNull { (id, title) ->
             val members = profiles[id] ?: return@mapNotNull null
-            TunnelGroup(id, title, members, groupLastUsed[id], members.filter { it.state == Tunnel.State.UP }.map { it.name }.toSet())
-        }.sortedBy { it.title }
+            val activeKeys = members.filter { it.state == Tunnel.State.UP }.map { it.name }.toSet()
+            TunnelListEntry.Group(TunnelGroup(id, title, members, groupLastUsed[id], activeKeys))
+        }
+        refreshListEntries()
     }
 
     internal fun onTunnelStateChanged(tunnel: ObservableTunnel) {
@@ -133,12 +146,12 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         return key
     }
 
-    suspend fun setTunnelOrder(names: List<String>) = withContext(Dispatchers.Main.immediate) {
+    suspend fun setTunnelOrder(keys: List<String>) = withContext(Dispatchers.Main.immediate) {
         getTunnels()
         mutationMutex.withLock {
             val existing = tunnelMap.toList()
-            val knownNames = standalone.map { it.name }.toSet()
-            val newOrder = names.distinct().filter { it in knownNames }
+            val knownKeys = mutableListEntries.value.map { it.key }.toSet()
+            val newOrder = keys.distinct().filter { it in knownKeys }
             withContext(NonCancellable) {
                 UserKnobs.setTunnelOrder(newOrder)
                 tunnelMap.clear()

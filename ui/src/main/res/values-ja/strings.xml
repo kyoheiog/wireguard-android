@@ -250,7 +250,7 @@
     <string name="tunnel_order_handle">%1$s の並び替え</string>
     <string name="tunnel_order_move_up">上に移動</string>
     <string name="tunnel_order_move_down">下に移動</string>
-    <string name="tunnel_order_need_two">並び替えるにはトンネルを2件以上追加してください。</string>
+    <string name="tunnel_order_need_two">並び替えるにはトンネルまたはグループを合わせて2件以上追加してください。</string>
     <string name="tunnel_conf">.conf ファイルを出力</string>
     <string name="tunnel_conf_saved">設定ファイルを保存しました。</string>
     <string name="tunnel_conf_error">設定ファイルを保存できませんでした（%1$s）</string>
@@ -282,4 +282,6 @@
     <plurals name="tunnel_group_count">
         <item quantity="other">%d件の設定</item>
     </plurals>
+    <string name="tunnel_group_back">戻る</string>
+    <string name="tunnel_group_details_for">%1$s の詳細を表示</string>
 </resources>
