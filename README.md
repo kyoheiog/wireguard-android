@@ -4,6 +4,17 @@
 
 This is an Android GUI for [WireGuard](https://www.wireguard.com/). It [opportunistically uses the kernel implementation](https://git.zx2c4.com/android_kernel_wireguard/about/), and falls back to using the non-root [userspace implementation](https://git.zx2c4.com/wireguard-go/about/).
 
+## このフォークについて
+
+WireGuard for Android 1.0.20260315 をベースに、トンネル名の日本語・絵文字、
+一覧のドラッグによる並び替え、詳細画面からのQRコード表示と `.conf` 出力を追加しています。
+
+公式版と同じ端末にインストールできます。設定を移す場合は、公式版の設定画面で
+トンネルをZIPにエクスポートし、このアプリの一覧で「＋」からファイルを読み込んでください。
+クイック設定には、このアプリのタイルを追加してください。
+
+試用版APKは、サブモジュールを含めて取得し、`./gradlew :ui:assembleDebug` でビルドできます。
+
 ## Building
 
 ```

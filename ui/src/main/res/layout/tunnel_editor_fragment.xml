@@ -12,7 +12,6 @@
 
         <import type="com.wireguard.android.widget.KeyInputFilter" />
 
-        <import type="com.wireguard.android.widget.NameInputFilter" />
 
         <variable
             name="fragment"
@@ -80,11 +79,10 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:imeOptions="actionNext"
-                                android:inputType="textNoSuggestions|textVisiblePassword"
+                                android:inputType="text"
                                 android:nextFocusDown="@id/private_key_text"
                                 android:nextFocusForward="@id/private_key_text"
-                                android:text="@={name}"
-                                app:filter="@{NameInputFilter.newInstance()}" />
+                                android:text="@={name}" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout

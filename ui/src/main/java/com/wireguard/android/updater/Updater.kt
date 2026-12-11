@@ -368,7 +368,7 @@ object Updater {
     }
 
     fun monitorForUpdates() {
-        if (BuildConfig.DEBUG)
+        if (BuildConfig.APPLICATION_ID != "com.wireguard.android" || BuildConfig.DEBUG)
             return
 
         val context = Application.get()

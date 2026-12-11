@@ -66,7 +66,7 @@
     <string name="allow_remote_control_intents_summary_on">External apps may toggle tunnels (advanced)</string>
     <string name="allow_remote_control_intents_title">Allow remote control apps</string>
     <string name="allowed_ips">Allowed IPs</string>
-    <string name="app_name" translatable="false">WireGuard</string>
+    <string name="app_name" translatable="false">WireGuard Fork</string>
     <string name="bad_config_context">%1$s\'s %2$s</string>
     <string name="bad_config_context_top_level">%s</string>
     <string name="bad_config_error">%1$s in %2$s</string>
@@ -226,7 +226,7 @@
     <string name="tunnel_create_error">Unable to create tunnel: %s</string>
     <string name="tunnel_create_success">Successfully created tunnel “%s”</string>
     <string name="tunnel_error_already_exists">Tunnel “%s” already exists</string>
-    <string name="tunnel_error_invalid_name">Invalid name</string>
+    <string name="tunnel_error_invalid_name">Enter a name of up to 120 UTF-8 bytes, with no surrounding spaces or filename separators.</string>
     <string name="tunnel_list_placeholder">Add a tunnel using the button below</string>
     <string name="tunnel_name">Tunnel Name</string>
     <string name="tunnel_on_error">Unable to turn tunnel on (wgTurnOn returned %d)</string>
@@ -260,4 +260,21 @@
     <string name="biometric_prompt_private_key_title">Authenticate to view private key</string>
     <string name="biometric_auth_error">Authentication failure</string>
     <string name="biometric_auth_error_reason">Authentication failure: %s</string>
+    <string name="tunnel_order">Reorder tunnels</string>
+    <string name="tunnel_order_help">Drag the handles to change the order.</string>
+    <string name="tunnel_order_by_name">By name</string>
+    <string name="tunnel_order_save">Save</string>
+    <string name="tunnel_order_handle">Reorder %1$s</string>
+    <string name="tunnel_order_move_up">Move up</string>
+    <string name="tunnel_order_move_down">Move down</string>
+    <string name="tunnel_order_need_two">Add at least two tunnels to change their order.</string>
+    <string name="tunnel_conf">Export .conf file</string>
+    <string name="tunnel_conf_saved">Configuration file saved.</string>
+    <string name="tunnel_conf_error">Could not save configuration (%1$s)</string>
+    <string name="tunnel_qr">Show QR code</string>
+    <string name="tunnel_qr_description">Scan with WireGuard on another device. This code contains the private key.</string>
+    <string name="tunnel_qr_close">Close</string>
+    <string name="tunnel_qr_too_large">This configuration is too large for a QR code. Export it as a .conf file.</string>
+    <string name="tunnel_qr_error">Could not show QR code (%1$s)</string>
+    <string name="biometric_prompt_tunnel_qr">Authenticate to show the configuration QR code</string>
 </resources>

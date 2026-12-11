@@ -36,10 +36,12 @@ class ZipExporterPreference(context: Context, attrs: AttributeSet?) : Preference
 
     private fun exportZip() {
         lifecycleScope.launch {
-            val tunnels = Application.getTunnelManager().getTunnels()
+            val tunnels = Application.getTunnelManager().getTunnels().map { it.name to it }
             try {
                 exportedFilePath = withContext(Dispatchers.IO) {
-                    val configs = tunnels.map { async(SupervisorJob()) { it.getConfigAsync() } }.awaitAll()
+                    val configs = tunnels.map { (name, tunnel) ->
+                        async(SupervisorJob()) { name to tunnel.getConfigAsync() }
+                    }.awaitAll()
                     if (configs.isEmpty()) {
                         throw IllegalArgumentException(context.getString(R.string.no_tunnels_error))
                     }
@@ -52,9 +54,9 @@ class ZipExporterPreference(context: Context, attrs: AttributeSet?) : Preference
                     }
                     try {
                         ZipOutputStream(outputFile.outputStream).use { zip ->
-                            for (i in configs.indices) {
-                                zip.putNextEntry(ZipEntry(tunnels[i].name + ".conf"))
-                                zip.write(configs[i].toWgQuickString().toByteArray(StandardCharsets.UTF_8))
+                            for ((name, config) in configs) {
+                                zip.putNextEntry(ZipEntry("$name.conf"))
+                                zip.write(config.toWgQuickString().toByteArray(StandardCharsets.UTF_8))
                             }
                             zip.closeEntry()
                         }

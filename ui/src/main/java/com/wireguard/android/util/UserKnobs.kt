@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.wireguard.android.Application
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 
 object UserKnobs {
     private val ENABLE_KERNEL_MODULE = booleanPreferencesKey("enable_kernel_module")
@@ -71,6 +72,19 @@ object UserKnobs {
                 it.remove(LAST_USED_TUNNEL)
             else
                 it[LAST_USED_TUNNEL] = lastUsedTunnel
+        }
+    }
+
+    private val TUNNEL_ORDER = stringPreferencesKey("tunnel_order")
+    val tunnelOrder: Flow<List<String>>
+        get() = Application.getPreferencesDataStore().data.map { preferences ->
+            val names = JSONArray(preferences[TUNNEL_ORDER] ?: "[]")
+            List(names.length()) { names.getString(it) }
+        }
+
+    suspend fun setTunnelOrder(names: List<String>) {
+        Application.getPreferencesDataStore().edit {
+            it[TUNNEL_ORDER] = JSONArray(names).toString()
         }
     }
 

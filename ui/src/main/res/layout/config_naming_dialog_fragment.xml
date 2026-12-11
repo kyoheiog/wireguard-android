@@ -2,12 +2,10 @@
   ~ Copyright © 2017-2025 WireGuard LLC. All Rights Reserved.
   ~ SPDX-License-Identifier: Apache-2.0
   -->
-<layout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<layout xmlns:android="http://schemas.android.com/apk/res/android">
 
     <data>
 
-        <import type="com.wireguard.android.widget.NameInputFilter" />
     </data>
 
     <FrameLayout
@@ -26,8 +24,7 @@
                 android:layout_height="wrap_content"
                 android:hint="@string/tunnel_name"
                 android:imeOptions="actionDone"
-                android:inputType="textNoSuggestions|textVisiblePassword"
-                app:filter="@{NameInputFilter.newInstance()}">
+                android:inputType="text">
 
                 <requestFocus />
             </com.google.android.material.textfield.TextInputEditText>

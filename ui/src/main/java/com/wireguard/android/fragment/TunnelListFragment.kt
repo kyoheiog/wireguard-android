@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.Menu
+import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +22,8 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ActionMode
+import androidx.core.view.MenuProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import com.google.zxing.qrcode.QRCodeReader
@@ -46,7 +49,7 @@ import kotlinx.coroutines.launch
 /**
  * Fragment containing a list of known WireGuard tunnels. It allows creating and deleting tunnels.
  */
-class TunnelListFragment : BaseFragment() {
+class TunnelListFragment : BaseFragment(), MenuProvider {
     private val actionModeListener = ActionModeListener()
     private var actionMode: ActionMode? = null
     private var backPressedCallback: OnBackPressedCallback? = null
@@ -85,12 +88,35 @@ class TunnelListFragment : BaseFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().addMenuProvider(this, viewLifecycleOwner, Lifecycle.State.RESUMED)
         if (savedInstanceState != null) {
             val checkedItems = savedInstanceState.getIntegerArrayList(CHECKED_ITEMS)
             if (checkedItems != null) {
                 for (i in checkedItems) actionModeListener.setItemChecked(i, true)
             }
         }
+    }
+
+    override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+        menuInflater.inflate(R.menu.tunnel_list, menu)
+    }
+
+    override fun onPrepareMenu(menu: Menu) {
+        menu.findItem(R.id.menu_tunnel_order)?.isVisible =
+            selectedTunnel == null || activity?.findViewById<View>(R.id.master_detail_wrapper) != null
+    }
+
+    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+        if (menuItem.itemId != R.id.menu_tunnel_order) return false
+        viewLifecycleOwner.lifecycleScope.launch {
+            val tunnels = Application.getTunnelManager().getTunnels()
+            if (tunnels.size < 2) {
+                showSnackbar(getString(R.string.tunnel_order_need_two))
+            } else if (!childFragmentManager.isStateSaved && childFragmentManager.findFragmentByTag("tunnel_order") == null) {
+                TunnelOrderDialog.newInstance(tunnels.map { it.name }).showNow(childFragmentManager, "tunnel_order")
+            }
+        }
+        return true
     }
 
     override fun onCreateView(
@@ -147,6 +173,7 @@ class TunnelListFragment : BaseFragment() {
 
     override fun onSelectedTunnelChanged(oldTunnel: ObservableTunnel?, newTunnel: ObservableTunnel?) {
         binding ?: return
+        activity?.invalidateOptionsMenu()
         lifecycleScope.launch {
             val tunnels = Application.getTunnelManager().getTunnels()
             if (newTunnel != null) viewForTunnel(newTunnel, tunnels)?.setSingleSelected(true)

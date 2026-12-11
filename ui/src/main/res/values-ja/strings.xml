@@ -209,7 +209,7 @@
     <string name="tunnel_create_error">トンネルを作成できません: %s</string>
     <string name="tunnel_create_success">トンネル \"%s\" を作成しました</string>
     <string name="tunnel_error_already_exists">トンネル “%s” はすでに存在します</string>
-    <string name="tunnel_error_invalid_name">不正な名前</string>
+    <string name="tunnel_error_invalid_name">前後の空白やファイル名に使えない記号を除き、UTF-8で120バイト以内の名前を入力してください。</string>
     <string name="tunnel_list_placeholder">下のボタンを使用してトンネルを追加</string>
     <string name="tunnel_name">トンネル名</string>
     <string name="tunnel_on_error">トンネルを有効にできません (wgTurnOn が %d を返却)</string>
@@ -243,4 +243,21 @@
     <string name="biometric_prompt_private_key_title">秘密鍵を表示するために認証を行います</string>
     <string name="biometric_auth_error">認証に失敗</string>
     <string name="biometric_auth_error_reason">認証に失敗: %s</string>
+    <string name="tunnel_order">トンネルを並び替え</string>
+    <string name="tunnel_order_help">右端のハンドルを上下にドラッグして並び順を変更します。</string>
+    <string name="tunnel_order_by_name">名前順</string>
+    <string name="tunnel_order_save">保存</string>
+    <string name="tunnel_order_handle">%1$s の並び替え</string>
+    <string name="tunnel_order_move_up">上に移動</string>
+    <string name="tunnel_order_move_down">下に移動</string>
+    <string name="tunnel_order_need_two">並び替えるにはトンネルを2件以上追加してください。</string>
+    <string name="tunnel_conf">.conf ファイルを出力</string>
+    <string name="tunnel_conf_saved">設定ファイルを保存しました。</string>
+    <string name="tunnel_conf_error">設定ファイルを保存できませんでした（%1$s）</string>
+    <string name="tunnel_qr">QRコードを表示</string>
+    <string name="tunnel_qr_description">別の端末のWireGuardで読み取れます。このQRコードには秘密鍵が含まれます。</string>
+    <string name="tunnel_qr_close">閉じる</string>
+    <string name="tunnel_qr_too_large">設定が大きすぎてQRコードにできません。.conf ファイルで出力してください。</string>
+    <string name="tunnel_qr_error">QRコードを表示できませんでした（%1$s）</string>
+    <string name="biometric_prompt_tunnel_qr">設定のQRコードを表示するために認証を行います</string>
 </resources>

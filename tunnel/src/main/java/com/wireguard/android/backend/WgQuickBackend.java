@@ -76,7 +76,7 @@ public final class WgQuickBackend implements Backend {
 
     @Override
     public State getState(final Tunnel tunnel) {
-        return getRunningTunnelNames().contains(tunnel.getName()) ? State.UP : State.DOWN;
+        return getRunningTunnelNames().contains(tunnel.getInterfaceName()) ? State.UP : State.DOWN;
     }
 
     @Override
@@ -84,7 +84,7 @@ public final class WgQuickBackend implements Backend {
         final Statistics stats = new Statistics();
         final Collection<String> output = new ArrayList<>();
         try {
-            if (rootShell.run(output, String.format("wg show '%s' dump", tunnel.getName())) != 0)
+            if (rootShell.run(output, String.format("wg show '%s' dump", tunnel.getInterfaceName())) != 0)
                 return stats;
         } catch (final Exception ignored) {
             return stats;
@@ -178,11 +178,11 @@ public final class WgQuickBackend implements Backend {
     }
 
     private void setStateInternal(final Tunnel tunnel, @Nullable final Config config, final State state) throws Exception {
-        Log.i(TAG, "Bringing tunnel " + tunnel.getName() + ' ' + state);
+        Log.i(TAG, "Bringing tunnel " + tunnel.getInterfaceName() + ' ' + state);
 
         Objects.requireNonNull(config, "Trying to set state up with a null config");
 
-        final File tempFile = new File(localTemporaryDir, tunnel.getName() + ".conf");
+        final File tempFile = new File(localTemporaryDir, tunnel.getInterfaceName() + ".conf");
         try (final FileOutputStream stream = new FileOutputStream(tempFile, false)) {
             stream.write(config.toWgQuickString().getBytes(StandardCharsets.UTF_8));
         }

@@ -19,7 +19,7 @@ import androidx.annotation.Nullable;
 @NonNullForAll
 public interface Backend {
     /**
-     * Enumerate names of currently-running tunnels.
+     * Enumerate interface names of currently-running tunnels.
      *
      * @return The set of running tunnel names.
      */

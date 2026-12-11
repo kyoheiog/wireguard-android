@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/menu_tunnel_order"
+        android:icon="@drawable/ic_reorder"
+        android:iconTint="?attr/colorControlNormal"
+        android:title="@string/tunnel_order"
+        app:showAsAction="ifRoom" />
+</menu>

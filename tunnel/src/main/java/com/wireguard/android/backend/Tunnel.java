@@ -23,11 +23,16 @@ public interface Tunnel {
     }
 
     /**
-     * Get the name of the tunnel, which should always pass the !isNameInvalid test.
+     * Get the display name of the tunnel.
      *
      * @return The name of the tunnel.
      */
     String getName();
+
+    /** The name used by WireGuard backends. Must pass the interface name validation. */
+    default String getInterfaceName() {
+        return getName();
+    }
 
     /**
      * React to a change in state of the tunnel. Should only be directly called by Backend.

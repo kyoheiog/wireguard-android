@@ -56,6 +56,7 @@ object TunnelComparator : Comparator<String> {
             if (c != 0)
                 return c
         }
-        return 1
+        if (na.tokens.size > nb.tokens.size) return 1
+        return a.compareTo(b)
     }
 }
