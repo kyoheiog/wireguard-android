@@ -63,6 +63,19 @@ class FileConfigStore(private val context: Context) : ConfigStore {
             }
         }
 
+    override fun renameGroup(id: String, title: String) {
+        check(GROUP_ID.matches(id))
+        val directory = File(groupsDirectory, id)
+        val pending = File(directory, "$GROUP_TITLE.tmp")
+        try {
+            pending.writeText(title)
+            if (!pending.renameTo(File(directory, GROUP_TITLE)))
+                throw IOException(context.getString(R.string.config_rename_error, title))
+        } finally {
+            pending.delete()
+        }
+    }
+
     override fun createGroup(id: String, title: String, profiles: Map<String, Config>) {
         check(GROUP_ID.matches(id))
         check(profiles.isNotEmpty() && profiles.keys.all(TunnelNames::isValid))

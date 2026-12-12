@@ -13,6 +13,7 @@ interface ConfigStore {
     data class StoredGroup(val id: String, val title: String, val profileNames: List<String>)
 
     fun readGroups(): List<StoredGroup>
+    fun renameGroup(id: String, title: String)
     fun createGroup(id: String, title: String, profiles: Map<String, Config>)
 
     /**

@@ -31,6 +31,16 @@
             android:maxLines="1"
             android:textAppearance="?attr/textAppearanceTitleLarge" />
 
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/group_dialog_rename"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/tunnel_group_rename"
+            android:scaleType="center"
+            app:srcCompat="@drawable/ic_action_edit"
+            app:tint="?attr/colorPrimary" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/group_dialog_export"
             style="@style/Widget.Material3.Button.TextButton"

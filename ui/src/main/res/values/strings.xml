@@ -277,6 +277,9 @@
     <string name="tunnel_qr_too_large">This configuration is too large for a QR code. Export it as a .conf file.</string>
     <string name="tunnel_qr_error">Could not show QR code (%1$s)</string>
     <string name="biometric_prompt_tunnel_qr">Authenticate to show the configuration QR code</string>
+    <string name="tunnel_group_rename">Rename group</string>
+    <string name="tunnel_group_duplicate">A group with this name already exists</string>
+    <string name="tunnel_group_rename_error">Could not rename the group</string>
     <string name="tunnel_group_default_title">ZIP group</string>
     <string name="tunnel_group_import_title">How should this ZIP be imported?</string>
     <string name="tunnel_group_import_together">Import as a group</string>

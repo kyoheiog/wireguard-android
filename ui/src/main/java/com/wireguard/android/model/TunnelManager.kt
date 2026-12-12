@@ -99,6 +99,21 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
         return standalone
     }
 
+    suspend fun renameGroup(id: String, title: String) = withContext(Dispatchers.Main.immediate) {
+        getTunnels()
+        mutationMutex.withLock {
+            val current = groupTitles.getValue(id)
+            if (current == title) return@withLock
+            require(TunnelNames.isValid(title)) { context.getString(R.string.tunnel_error_invalid_name) }
+            require(title !in groupTitles.values) { context.getString(R.string.tunnel_group_duplicate) }
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) { configStore.renameGroup(id, title) }
+                groupTitles[id] = title
+                refreshGroups()
+            }
+        }
+    }
+
     suspend fun createGroup(title: String, profiles: Map<String, Config>) = withContext(Dispatchers.Main.immediate) {
         getTunnels()
         mutationMutex.withLock {

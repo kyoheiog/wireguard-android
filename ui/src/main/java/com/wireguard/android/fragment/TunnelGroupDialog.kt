@@ -8,18 +8,22 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.widget.ArrayAdapter
 import android.widget.ListView
+import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
-import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.wireguard.android.Application
 import com.wireguard.android.R
 import com.wireguard.android.databinding.TunnelGroupDialogBinding
 import com.wireguard.android.model.TunnelGroup
+import com.wireguard.android.model.TunnelListEntry
 import com.wireguard.android.util.AdminKnobs
 import java.text.Collator
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 class TunnelGroupDialog : DialogFragment() {
     private var binding: TunnelGroupDialogBinding? = null
@@ -55,6 +59,23 @@ class TunnelGroupDialog : DialogFragment() {
             setOnClickListener { if (hasBackStep) open(COUNTRIES) else dismiss() }
         }
         ViewCompat.setAccessibilityHeading(views.groupDialogTitle, true)
+        val id = args.getString(GROUP_ID)
+        views.groupDialogRename.isVisible = !hasBackStep && id != null
+        if (!hasBackStep && id != null) {
+            views.groupDialogRename.setOnClickListener {
+                RenameGroupDialog.newInstance(id, views.groupDialogTitle.text.toString())
+                    .show(childFragmentManager, GROUP_ID)
+            }
+            lifecycleScope.launch {
+                Application.getTunnelManager().listEntries.collect { entries ->
+                    val group = entries.filterIsInstance<TunnelListEntry.Group>().find { it.group.id == id }
+                    if (group != null) {
+                        args.putString(TITLE, group.title)
+                        binding?.groupDialogTitle?.text = group.title
+                    }
+                }
+            }
+        }
         views.groupDialogExport.isVisible = mode != EXPORT && !AdminKnobs.disableConfigExport
         views.groupDialogExport.setOnClickListener { open(EXPORT) }
         views.groupDialogFooter.isVisible = mode != COUNTRIES
@@ -186,6 +207,7 @@ class TunnelGroupDialog : DialogFragment() {
         const val CONNECT = "group_connect"
         const val DETAILS = "group_details"
         const val EXPORT = "group_export"
+        private const val GROUP_ID = "group_id"
         private const val PROFILES = "profiles"
         private const val LAST = "last"
         private const val COUNTRY = "country"
@@ -199,6 +221,7 @@ class TunnelGroupDialog : DialogFragment() {
 
         fun newInstance(group: TunnelGroup) = TunnelGroupDialog().apply {
             arguments = bundleOf(
+                GROUP_ID to group.id,
                 TITLE to group.title,
                 PROFILES to ArrayList(group.tunnels.map { it.name }),
                 LAST to group.lastUsedKey,

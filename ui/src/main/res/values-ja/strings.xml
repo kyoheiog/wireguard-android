@@ -260,6 +260,9 @@
     <string name="tunnel_qr_too_large">設定が大きすぎてQRコードにできません。.conf ファイルで出力してください。</string>
     <string name="tunnel_qr_error">QRコードを表示できませんでした（%1$s）</string>
     <string name="biometric_prompt_tunnel_qr">設定のQRコードを表示するために認証を行います</string>
+    <string name="tunnel_group_rename">グループ名を変更</string>
+    <string name="tunnel_group_duplicate">同じ名前のグループがあります</string>
+    <string name="tunnel_group_rename_error">グループ名を変更できませんでした</string>
     <string name="tunnel_group_default_title">ZIPグループ</string>
     <string name="tunnel_group_import_title">ZIPの取り込み方を選ぶ</string>
     <string name="tunnel_group_import_together">ひとまとめにする</string>
